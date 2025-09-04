@@ -1,107 +1,79 @@
-# React + Vite
+# Contract Generator (oscc47)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A web app to generate legal documents (3 Cereri, Contestație, Recurs) from templates with a friendly, step-by-step (quiz) interface. Built with React + Vite + Tailwind, Supabase auth, and client-side DOCX templating.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- 3 Cereri, Contestație, Recurs generation from `.docx` templates
+- Quiz-style forms with validation for required fields
+- Automatic calculations (e.g., PV_Count = UC × 50)
+- One-click ZIP for multiple cereri and single-file downloads for others
+- Authentication (email/password, Google optional)
+- Role/Email-based admin gate for `/admin`
+- Bilingual (Română/Rusă) with quick language switch
+- Animated first-visit splash screen with logo
 
-## Expanding the ESLint configuration
+## Tech Stack
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- React (Vite)
+- Tailwind CSS
+- Supabase (auth + data)
+- docx templating utilities (client-side) and `file-saver`
 
-## Supabase Setup
+## Getting Started
 
-1. Create a new Supabase project and copy the project URL and anon key.
-2. Create a `.env` file with:
-
+1) Install dependencies
 ```
-VITE_SUPABASE_URL=your_url
-VITE_SUPABASE_ANON_KEY=your_anon_key
-```
-
-3. Database schema:
-
-```sql
--- profiles table (optional but recommended)
-create table if not exists public.profiles (
-  id uuid primary key references auth.users not null,
-  email text,
-  full_name text,
-  provider text,
-  created_at timestamp with time zone default now()
-);
-
--- activities table
-create table if not exists public.activities (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid references auth.users not null,
-  action_type text not null check (action_type in ('cereri','contestatie','recurs')),
-  payload jsonb,
-  created_at timestamp with time zone default now()
-);
-
--- function to aggregate counts by user
-create or replace function public.activity_counts_by_user()
-returns table (
-  user_id uuid,
-  email text,
-  cereri_count int,
-  contestatie_count int,
-  recurs_count int
-) language sql stable as $$
-  select u.id as user_id,
-         u.email,
-         sum((a.action_type = 'cereri')::int) as cereri_count,
-         sum((a.action_type = 'contestatie')::int) as contestatie_count,
-         sum((a.action_type = 'recurs')::int) as recurs_count
-  from auth.users u
-  left join activities a on a.user_id = u.id
-  group by u.id, u.email
-$$;
+npm install
 ```
 
-4. RLS policies:
-
-```sql
-alter table public.activities enable row level security;
-
--- Allow users to insert their own activity
-create policy "insert own activity" on public.activities
-for insert to authenticated with check (auth.uid() = user_id);
-
--- Allow users to read their own activity
-create policy "read own activity" on public.activities
-for select to authenticated using (auth.uid() = user_id);
-
--- Admin role can read everything (use service role or custom role via JWT)
--- If you use `app_metadata.role = 'admin'`, create a separate PostgREST role mapping.
+2) Environment variables (create `.env.local`)
+```
+VITE_SUPABASE_URL=your_supabase_url
+VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
+# Optional: allow admin access by email
+VITE_ADMIN_EMAILS=you@example.com,other@domain.com
 ```
 
-5. Optional trigger to upsert profile info from auth:
-
-```sql
-create or replace function public.handle_new_user()
-returns trigger language plpgsql security definer as $$
-begin
-  insert into public.profiles (id, email, full_name, provider)
-  values (new.id, new.email, new.raw_user_meta_data->>'full_name', new.raw_app_meta_data->>'provider')
-  on conflict (id) do update set email = excluded.email;
-  return new;
-end;
-$$;
-
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute function public.handle_new_user();
+3) Run
+```
+npm run dev
 ```
 
-## Running locally
+4) Build
+```
+npm run build
+npm run preview
+```
 
-- npm run dev
+## App Structure (high level)
 
-## Admin access
+- `src/app/CereriPage.jsx` – 6-step quiz for 3 Cereri
+- `src/app/ContestatiePage.jsx` – 5-step quiz, renders `contestatie471.docx`
+- `src/app/RecursPage.jsx` – 5-step quiz, handles Simplu/Tardiv
+- `src/components/AppLayout.jsx` – header, language switcher, footer
+- `src/components/auth/*` – auth provider, login, protected routes
+- `src/hooks/useI18n.jsx` – RU/RO dictionaries and provider
+- `src/utils/docx.js` – templating utilities for DOCX rendering/zip
+- `public/templates/*` – `.docx` templates used for generation
 
-- Mark an account as admin via `app_metadata` in Supabase or use service role for admin dashboard API.
-# oscc47
+## Using the Quizzes
+
+- Each step validates inputs; you can proceed only when current step is complete.
+- Cereri: Personal → Judecătoria → MAI → Case → Finance (UC → PV_Count) → Hearing
+- Recurs: Personal → Courts/Type → MAI → Case/Numbers/Dates → Tardiv Finance (if applicable)
+- Contestație: Court → MAI → Client → Finance → Submit/Download
+
+## Internationalization (i18n)
+
+- Language switcher in the header (Română/Rusă)
+- Texts managed via `useI18n.jsx` dictionaries
+
+## Templates
+
+- Place `.docx` templates under `public/templates/`
+- Current templates include: `cerere1.docx`, `cerere2.docx`, `cerere3.docx`, `contestatie471.docx`, `Recurs1.docx`, `Recurs2.docx`
+
+## License
+
+Proprietary – internal project.
