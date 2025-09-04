@@ -1,0 +1,9 @@
+@import './components/index.css';
+
+@import "tailwindcss";
+
+html, body, #root {
+  height: 100%;
+}
+
+body { margin: 0; }
